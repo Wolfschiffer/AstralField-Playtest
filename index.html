@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Astral Field — Playtest</title>
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<title>Astral Field - Playtest</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -109,9 +109,79 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="index.js"></script>
+		<style>
+#status{display:none!important}body,html{background:#10252a;overscroll-behavior:none}canvas,#pad,button{touch-action:none;user-select:none;-webkit-user-select:none}
+#loader:not([hidden]){position:fixed;inset:0;background:radial-gradient(ellipse at 50% 75%,#295450,#0c1d29 85%);display:grid;place-content:center;justify-items:center;z-index:8;color:#fff4ce;font:clamp(30px,6vw,76px) Georgia;letter-spacing:.04em}
+#line{background:#ffffff27;width:min(60vw,340px);margin:22px 0 12px;height:3px;overflow:hidden}#bar{height:100%;background:#f4d78d;width:0}#note,#tip{font:14px system-ui;letter-spacing:0;text-align:center;max-width:80vw}
+#loader:before{content:'✧';font-size:30px;animation:turn 4s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+#pad{position:fixed;inset:0;pointer-events:none;--b:clamp(60px,14vmin,86px);--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--d:max(18px,env(safe-area-inset-bottom))}
+#pad>*,#mode,#tip{position:fixed;pointer-events:auto}button,#joy,#tip{background:#10252abc;color:#fff4ce;border:1px solid #f2da9bba;font:bold 14px system-ui;border-radius:22px;padding:9px 13px}
+button:active{background:#91733c}#mode,#menu,#emotes{top:max(9px,env(safe-area-inset-top))}#mode{right:max(12px,env(safe-area-inset-right));font-size:12px;opacity:.85}
+#tip{pointer-events:none;top:55px;right:10px;font-size:11px;padding:4px 8px} @media(orientation:landscape){#tip{display:none}}
+#look{inset:0 0 0 45%}#menu{left:var(--l)}#emotes{left:calc(var(--l) + 77px)}
+#joy{left:var(--l);bottom:var(--d);width:clamp(110px,26vmin,160px);aspect-ratio:1;display:grid;place-items:center;padding:0;border-radius:50%;background:#13262968}#knob{width:40%;aspect-ratio:1;background:#fff1bdac;border-radius:50%}
+#jump,#dash{width:var(--b);height:var(--b);padding:0;border-radius:50%;bottom:var(--d);right:calc(var(--r) + var(--b) + 9px)}#jump{right:var(--r);bottom:calc(var(--d) + 39px)}
+</style>
+<div id="loader" role="status">Astral Field<div id="line"><div id="bar"></div></div><div id="note">Preparando WebGL 2…</div></div>
+<div id="pad" hidden><div id="look"></div><div id="joy"><div id="knob"></div></div><button id="jump">Pular</button><button id="dash">Dash</button><button id="menu">Menu</button><button id="emotes">Emotes</button></div>
+<button id="mode" hidden></button><span id="tip" hidden>Prefira jogar na horizontal</span>
+<script>(()=>{
+const w=window,$=id=>document.getElementById(id),c=$('canvas'),ui=$('pad'),joy=$('joy'),mode=$('mode'),cover=$('loader')
+w.afMobile=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches&&(!matchMedia('(any-pointer:fine)').matches||matchMedia('(hover:none)').matches)
+w.afTouch=w.afMobile
+w.afDpr=()=>Math.min(devicePixelRatio||1,afMobile?1.6:1.25,(afMobile?1170:1700)/Math.max(innerWidth,innerHeight))
+let x=0,y=0,dx=0,dy=0,reset=true,q=[],left=null,right=null,px,py
+function clear(){left=right=null;x=y=dx=dy=0;reset=w.afDirty=true;q=[];$('knob').style.transform='none'}
+function refresh(){
+ clear();ui.hidden=!(afTouch&&afPhase==='play')
+ mode.hidden=['boot','loading'].includes(afPhase)
+ mode.textContent=afTouch?'Usar teclado':'Usar toque'
+ $('tip').hidden=!afTouch||mode.hidden
+ cover.hidden=!mode.hidden
+ if(afPhase==='loading')$('note').textContent='Preparando o campo…'
+}
+w.afScene=s=>{w.afPhase=s;refresh()}
+afScene('boot')
+mode.onclick=()=>{w.afTouch=!afTouch;if(afTouch&&document.pointerLockElement)document.exitPointerLock();refresh()}
+w.afLock=el=>{if(!afTouch)try{el.requestPointerLock()?.catch(()=>{})}catch{}}
+w.afRead=()=>{let a=JSON.stringify([x,y,dx,dy,reset,q]);q=[];reset=w.afDirty=false;dx=dy=0;return a}
+for(let t of ['blur','resize','pagehide'])addEventListener(t,clear)
+document.addEventListener('visibilitychange',clear)
+for(let b of ui.querySelectorAll('button'))b.onpointerdown=e=>{e.preventDefault();if(!q.includes(b.id))q.push(b.id);w.afDirty=true}
+function stick(e){
+ let a=joy.getBoundingClientRect(),r=a.width*.38,u=(e.clientX-a.left-a.width/2)/r,v=(e.clientY-a.top-a.height/2)/r,l=Math.hypot(u,v),k=Math.max(0,Math.min(1,(l-.15)/.85))/(l||1)
+ x=u*k;y=v*k;$('knob').style.transform='translate('+x*r+'px,'+y*r+'px)';w.afDirty=true
+}
+joy.onpointerdown=e=>{if(left===null){left=e.pointerId;joy.setPointerCapture(left);stick(e)}}
+joy.onpointermove=e=>{if(e.pointerId===left)stick(e)}
+for(let area of [c,$('look')]){
+ area.addEventListener('pointerdown',e=>{if(afPhase!=='play'||right!==null||document.pointerLockElement||(area===c&&afTouch))return
+ right=e.pointerId;px=e.clientX;py=e.clientY;area.setPointerCapture(right)})
+ area.addEventListener('pointermove',e=>{if(right!==e.pointerId||document.pointerLockElement)return
+ let k=afTouch?1.65:1;dx+=k*(e.clientX-px);dy+=k*(e.clientY-py);px=e.clientX;py=e.clientY;w.afDirty=true})
+}
+for(let t of ['pointerup','pointercancel','lostpointercapture'])addEventListener(t,e=>{
+ if(e.pointerId===left){left=null;x=y=0;$('knob').style.transform='none';w.afDirty=true}
+ if(e.pointerId===right)right=null
+ if(t==='pointercancel')clear()
+},true)
+w.afError=err=>{cover.hidden=false;$('note').textContent=String(err);$('line').hidden=true}
+let bytes={}
+w.afFetch=async file=>{
+ if(!/\.(wasm|pck)$/.test(file))return fetch(file)
+ if(!w.DecompressionStream){afError('Atualize o navegador para uma versão com WebGL 2 e descompressão gzip.');throw Error($('note').textContent)}
+ let r=await fetch(file+'.bin');if(!r.ok)return r
+ bytes[file]=0
+ let stream=r.body.pipeThrough(new TransformStream({transform(chunk,ctrl){
+ bytes[file]+=chunk.byteLength;let p=Math.min(100,Math.floor(Object.values(bytes).reduce((a,b)=>a+b,0)*100/29154772))
+ $('bar').style.width=p+'%';$('note').textContent=p<100?'Carregando · '+p+'%':'Iniciando o jogo…';ctrl.enqueue(chunk)
+ }})).pipeThrough(new DecompressionStream('gzip'))
+ return new Response(stream,{headers:{'Content-Type':file.endsWith('wasm')?'application/wasm':'application/octet-stream'}})
+}
+})()
+</script><script src="index.js?v=web-mobile-01"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":32212952,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":25881544,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -149,7 +219,7 @@ const engine = new Engine(GODOT_CONFIG);
 		});
 	}
 
-	function displayFailureNotice(err) {
+	function displayFailureNotice(err) {window.afError(err);
 		console.error(err);
 		if (err instanceof Error) {
 			setStatusNotice(err.message);
