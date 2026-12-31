@@ -140,7 +140,7 @@ function refresh(){
  cover.hidden=!mode.hidden
  if(afPhase==='loading')$('note').textContent='Preparando o campo…'
 }
-w.afScene=s=>{w.afPhase=s;refresh()}
+w.afScene=s=>{w.afPhase=s;refresh();if(s==="title"&&w.afPrepare){const f=w.afPrepare;w.afPrepare=null;setTimeout(f,30)}}
 afScene('boot')
 mode.onclick=()=>{w.afTouch=!afTouch;if(afTouch&&document.pointerLockElement)document.exitPointerLock();refresh()}
 w.afLock=el=>{if(!afTouch)try{el.requestPointerLock()?.catch(()=>{})}catch{}}
@@ -170,18 +170,81 @@ let bytes={}
 w.afFetch=async file=>{
  if(!/\.(wasm|pck)$/.test(file))return fetch(file)
  if(!w.DecompressionStream){afError('Atualize o navegador para uma versão com WebGL 2 e descompressão gzip.');throw Error($('note').textContent)}
- let r=await fetch(file+'.bin');if(!r.ok)return r
+ let r=await fetch(file+'.bin?v=web-dash-02');if(!r.ok)return r
  bytes[file]=0
  let stream=r.body.pipeThrough(new TransformStream({transform(chunk,ctrl){
- bytes[file]+=chunk.byteLength;let p=Math.min(100,Math.floor(Object.values(bytes).reduce((a,b)=>a+b,0)*100/29154772))
+ bytes[file]+=chunk.byteLength;let p=Math.min(100,Math.floor(Object.values(bytes).reduce((a,b)=>a+b,0)*100/29157410))
  $('bar').style.width=p+'%';$('note').textContent=p<100?'Carregando · '+p+'%':'Iniciando o jogo…';ctrl.enqueue(chunk)
  }})).pipeThrough(new DecompressionStream('gzip'))
  return new Response(stream,{headers:{'Content-Type':file.endsWith('wasm')?'application/wasm':'application/octet-stream'}})
 }
 })()
-</script><script src="index.js?v=web-mobile-01"></script>
+</script><script>(()=>{
+const w=window, bank=new Map()
+w.afFinishing=()=>{label('Montando a cena…');setTimeout(()=>{for(const group of bank.values())for(const p of group)context.deleteProgram(p);bank.clear()},120000)};w.afReady=false;w.afHits=0;w.afMiss=0
+const label=s=>{if(!document.getElementById('loader').hidden)document.getElementById('note').textContent=s}
+const barrier=()=>new Promise(resolve=>setTimeout(resolve,16))
+function key(list){return JSON.stringify(list)}
+let context
+w.afUse=(gl,p)=>{
+ if(gl===context&&p.afList){
+ const k=key(p.afList),v=bank.get(k)?.pop()
+ if(v){
+ if(!bank.get(k).length)bank.delete(k)
+ gl.deleteProgram(p)
+ v.name=p.name;v.maxUniformLength=v.maxAttributeLength=v.maxUniformBlockNameLength=0;v.uniformIdCounter=1
+ w.afHits++;return v
+ }}
+ w.afMiss++;gl.linkProgram(p);return p
+}
+async function batch(gl,items,prefix){
+ const ext=gl.getExtension('KHR_parallel_shader_compile'),queue=[]
+ let done=0;const start=performance.now()
+ for(let i=0;i<items.length||queue.length;){
+  if(performance.now()-start>90000){for(const e of queue)gl.deleteProgram(e.p);break}
+  if(i<items.length&&queue.length<(ext?3:1)){
+   const list=items[i++],p=gl.createProgram()
+   for(const [fn,a,b] of list){
+    if(fn==='attachShader'){
+     const sh=gl.createShader(a)
+     gl.shaderSource(sh,b);gl.compileShader(sh);gl.attachShader(p,sh);gl.deleteShader(sh)
+    }else if(fn==='transformFeedbackVaryings')gl.transformFeedbackVaryings(p,a,b)
+   }
+   gl.linkProgram(p);queue.push({list,p})
+  }
+  await barrier()
+  if(gl.isContextLost())throw Error("WebGL 2 context lost")
+  for(let j=queue.length-1;j>=0;j--){
+   const {list,p}=queue[j]
+   if(ext&&!gl.getProgramParameter(p,ext.COMPLETION_STATUS_KHR))continue
+   if(gl.getProgramParameter(p,gl.LINK_STATUS)){const k=key(list);if(!bank.has(k))bank.set(k,[]);bank.get(k).push(p)}
+   else gl.deleteProgram(p)
+   queue.splice(j,1);done++
+   label(prefix+' · '+Math.round(100*done/items.length)+'%')
+   if(!document.getElementById('loader').hidden)document.getElementById('bar').style.width=Math.round(100*done/items.length)+'%'
+  }
+ }
+}
+w.afInit=async()=>{
+ try{
+  label('Preparando o título…')
+  const r=await fetch('pipelines.bin?v=web-dash-02')
+  if(!r.ok)throw Error('missing cache')
+  const [lines,sets,phone,desktop]=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()
+  const list=(w.afMobile?phone:desktop).map(i=>sets[i])
+  for(const job of new Set(list))for(const entry of job)if(entry[0]==='attachShader')entry[2]=entry[2].map(i=>lines[i]).join('')
+  const gl=context=document.getElementById('canvas').getContext('webgl2',{"alpha": false, "antialias": false, "depth": true, "desynchronized": false, "failIfMajorPerformanceCaveat": false, "powerPreference": "default", "premultipliedAlpha": true, "preserveDrawingBuffer": true, "stencil": false, "xrCompatible": false})
+  if(!gl)throw Error('WebGL2')
+  for(const ext of ['EXT_color_buffer_float','OES_texture_float_linear','EXT_color_buffer_half_float','EXT_float_blend'])gl.getExtension(ext)
+  const title=list.splice(0,28)
+  await batch(gl,title,'Preparando o título')
+  w.afPrepare=()=>batch(gl,list,'Preparando o campo').catch(()=>{}).finally(()=>{w.afReady=true})
+ }catch(e){w.afReady=true}
+}
+})()
+</script><script src="index.js?v=web-dash-02"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":25881544,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":25886380,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -269,7 +332,7 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
-		engine.startGame({
+		window.afInit().then(()=>engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -279,7 +342,7 @@ const engine = new Engine(GODOT_CONFIG);
 					statusProgress.removeAttribute('max');
 				}
 			},
-		}).then(() => {
+		})).then(() => {
 			setStatusMode('hidden');
 		}, displayFailureNotice);
 	}
